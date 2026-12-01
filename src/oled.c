@@ -5,39 +5,74 @@
 #include "watchdog.h"
 #include <string.h>
 
+#ifdef MODEL_TS101_v2
+// Original TS101 firmware uses 0x00 as the command control byte (not 0x80).
+static void oled_send_command(uint8_t cmd) { i2c_write_reg(DEVICEADDR_OLED, 0x00, cmd); }
+
+uint8_t oled_init_array[] = {
+    // Exact 25-byte init table from backup.bin (0x08005274).
+    // Sent as a single I2C transaction with control byte 0x00.
+    0xAE, /*Display off*/
+    0x00, /*Set lower column start address = 0*/
+    0x10, /*Set higher column start address = 0*/
+    0x40, /*Set display start line = 0*/
+    0xB2, /*Set page start address = 2*/
+    0x81, /*Set contrast*/
+    0x40, /*Contrast value*/
+    0xA1, /*Set segment remap*/
+    0xA6, /*Normal display*/
+    0xA8, /*Set multiplex ratio*/
+    0x1F, /*Multiplex = 32 rows*/
+    0xC8, /*COM scan direction remapped*/
+    0xD3, /*Set display offset*/
+    0x10, /*Offset 16*/
+    0xD5, /*Set display clock divide ratio / osc freq*/
+    0x80, /*Clock divide*/
+    0xD9, /*Set pre-charge period*/
+    0x22, /*Pre-charge*/
+    0xDA, /*Set COM pins hardware config*/
+    0x12, /*COM pins*/
+    0xDB, /*Set VCOMH deselect level*/
+    0x40, /*VCOMH*/
+    0x8D, /*Charge pump*/
+    0x14, /*Enable charge pump*/
+    0xAF, /*Display on*/
+};
+#else
 uint8_t oled_init_array[] = {
     // Every line is a pair of init terms
-    0x80, 0xAE,            /*Display off*/
-    0x80, 0xD5,            /*Set display clock divide ratio / osc freq*/
-    0x80, 0x52,            /*Divide ratios*/
-    0x80, 0xA8,            /*Set Multiplex Ratio*/
+    0x80, 0xAE, /*Display off*/
+    0x80, 0xD5, /*Set display clock divide ratio / osc freq*/
+    0x80, 0x52, /*Divide ratios*/
+    0x80, 0xA8, /*Set Multiplex Ratio*/
     0x80, OLED_HEIGHT - 1, /*Vertical size - 1*/
 #ifdef OLED_INVERT_SCAN
     0x80, 0xC8, /*Set COM Scan direction backwards*/
 #else
     0x80, 0xC0, /*Set COM Scan direction*/
 #endif
-    0x80, 0xD2,             /*Set vertical Display offset*/
-    0x80, 0x00,             /*0 Offset*/
-    0x80, 0x40,             /*Set Display start line to 0*/
-    0x80, OLED_SEGMENT_MAP, /*Set Segment remap to backwards*/
-    0x80, 0x8D,             /*Charge Pump*/
-    0x80, 0x14,             /*Charge Pump settings*/
-    0x80, 0xDA,             /*Set VCOM Pins hardware config*/
+    0x80, 0xD3, /*Set vertical Display offset*/
+    0x80, 0x00, /*0 Offset*/
+    0x80, 0x40, /*Set Display start line to 0*/
+    0x80, OLED_SEGMENT_MAP, /*Set Segment remap*/
+    0x80, 0x8D, /*Charge Pump*/
+    0x80, 0x14, /*Charge Pump settings*/
+    0x80, 0xDA, /*Set VCOM Pins hardware config*/
     0x80, OLED_VCOM_LAYOUT, /*Combination 2 for 16 high; 0x12 for 32 high*/
-    0x80, 0x81,             /*Brightness*/
-    0x80, 0x7F,             /*FF == brightest, 0 == dimmest*/
-    0x80, 0xD9,             /*Set pre-charge period*/
-    0x80, 0x22,             /*Pre charge period*/
-    0x80, 0xDB,             /*Adjust VCOMH regulator ouput*/
-    0x80, 0x30,             /*VCOM level*/
-    0x80, 0xA4,             /*Enable the display GDDR*/
-    0x80, 0XA6,             /*Normal display*/
-    0x80, 0x20,             /*Memory Mode*/
-    0x80, 0x00,             /*Wrap memory*/
-    0x80, 0xAF,             /*Display on*/
+    0x80, 0x81, /*Brightness*/
+    0x80, 0x7F, /*FF == brightest, 0 == dimmest*/
+    0x80, 0xD9, /*Set pre-charge period*/
+    0x80, 0x22, /*Pre charge period*/
+    0x80, 0xDB, /*Adjust VCOMH regulator ouput*/
+    0x80, 0x30, /*VCOM level*/
+    0x80, 0xA4, /*Enable the display GDDR*/
+    0x80, 0xA6, /*Normal display*/
+    0x80, 0x20, /*Memory Mode*/
+    0x80, 0x00, /*Horizontal addressing*/
+    0x80, 0xAF, /*Display on*/
 
 };
+#endif
 
 const uint8_t REFRESH_COMMANDS[] = {
     // Set display ON:
@@ -80,23 +115,31 @@ void oled_init(void) {
   rcc_gpio_enable(OLED_RESET_GPIO_Port);
   gpio_set_output(OLED_RESET_GPIO_Port, OLED_RESET_Pin);
   gpio_clear(OLED_RESET_GPIO_Port, OLED_RESET_Pin);
-  // Delay a few ms
+  for (volatile unsigned int d = 0; d < 200000; d++) {
+    __asm__("nop");
+  }
 #endif
 #ifdef ENABLE_WATCHDOG
   iwdg_reset();
 #endif
-  for (unsigned int yyyy = 0; yyyy < 10; yyyy++) {
-    __asm__("nop");
-    __asm__("nop");
-    __asm__("nop");
-  }
 #ifdef OLED_RESET_GPIO_Port
   gpio_set(OLED_RESET_GPIO_Port, OLED_RESET_Pin);
+  for (volatile unsigned int d = 0; d < 200000; d++) {
+    __asm__("nop");
+  }
 #endif
+#ifdef MODEL_TS101_v2
+  // Original firmware transmits the whole init table in one I2C transfer.
+  uint8_t init_tx[sizeof(oled_init_array) + 1];
+  init_tx[0] = 0x00; // command control byte
+  memcpy(&init_tx[1], oled_init_array, sizeof(oled_init_array));
+  i2c_write_bulk(DEVICEADDR_OLED, sizeof(init_tx), init_tx);
+#else
   const int len = sizeof(oled_init_array) / 2;
   for (int i = 0; i < len; i++) {
     i2c_write_reg(DEVICEADDR_OLED, oled_init_array[i * 2], oled_init_array[(i * 2) + 1]);
   }
+#endif
   // init should be done now :)
 }
 uint8_t displayBuffer[(OLED_HEIGHT / 8) * OLED_WIDTH];
@@ -123,8 +166,20 @@ void Data_Command(uint16_t length, const uint8_t *data) {
 }
 // This causes us to write out the buffered screen data to the display
 void oled_Refresh() {
+#ifdef MODEL_TS101_v2
+  // Matches the original firmware's refresh: page-addressed writes, each
+  // cursor command in its own I2C transfer, then one 0x40 data burst per page.
+  const uint8_t pages = OLED_HEIGHT / 8;
+  for (uint8_t page = 0; page < pages; page++) {
+    oled_send_command(0xB0 | page);
+    oled_send_command(0x10 | (OLED_GRAM_START >> 4));
+    oled_send_command(OLED_GRAM_START & 0x0F);
+    Data_Command(OLED_WIDTH, displayBuffer + (page * OLED_WIDTH));
+  }
+#else
   i2c_write_bulk(DEVICEADDR_OLED, sizeof(REFRESH_COMMANDS), REFRESH_COMMANDS);
   Data_Command((OLED_HEIGHT / 8) * OLED_WIDTH, displayBuffer);
+#endif
 }
 /*******************************************************************************
  Function:Set_ShowPos

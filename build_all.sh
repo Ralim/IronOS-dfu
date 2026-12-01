@@ -37,3 +37,8 @@ make -j build_type=bootloader model=TS101
 rm -rf build/*.o build/*.d
 make -j build_type=runtime model=TS101
 rm -rf build/*.o build/*.d
+
+make -j build_type=bootloader model=TS101_v2
+rm -rf build/*.o build/*.d
+make -j build_type=runtime model=TS101_v2
+rm -rf build/*.o build/*.d
