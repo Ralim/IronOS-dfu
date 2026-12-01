@@ -20,7 +20,7 @@ ifeq ($(build_type), runtime)
 	endif
 
 	# For MHP30 override the runtime to offset to 32k
-	ifeq ($(model),$(filter $(model), MHP30 TS101 ))
+	ifeq ($(model),$(filter $(model), MHP30 TS101 TS101_v2 ))
 		VECTOR_TABLE_OFFSET := 0x8000
 		SRC_LD = src/stm32f103_32k_runtime.ld
 	endif

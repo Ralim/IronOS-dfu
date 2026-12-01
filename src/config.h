@@ -20,7 +20,7 @@
 #define FLASH_BOOTLDR_SIZE_KB         16
 #define FLASH_BOOTLDR_PAYLOAD_SIZE_KB 112
 
-#elif MODEL_TS101
+#elif MODEL_TS101 || MODEL_TS101_v2
 #define GPIO_DFU_BOOT_PORT            GPIOA
 #define GPIO_DFU_BOOT_PIN             8
 #define OLED_RESET_Pin                7
